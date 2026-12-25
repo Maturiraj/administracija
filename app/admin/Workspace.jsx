@@ -373,7 +373,7 @@ function Calendar({ data, filters, calendar }) {
             ? released ? 'Objavljeno · novi nacrt' : 'Nacrt'
             : released ? 'Objavljena izmjena' : 'Službena osnova'
           return [
-            event.id, <Link prefetch={false} href={href('admissions', { session: filters.session, event: event.id })}
+            event.id, <Link key="title" prefetch={false} href={href('admissions', { session: filters.session, event: event.id })}
               aria-current={current?.id === event.id ? 'true' : undefined}>{event.title}</Link>,
             `${localDate(event.localDate)} · ${event.startsAtLocal}`, state,
           ]
@@ -421,7 +421,7 @@ function Health({ data, filters }) {
           empty="Trenutačno nema prijava za obradu."
           rows={data.reports.map(row => [
             row.id, row.question_id, label(reportReasons, row.reason), label(reportStates, row.status), displayDate(row.created_at),
-            <details>
+            <details key="action">
               <summary>Obradi prijavu</summary>
               <ActionForm operation="question.resolve" fields={{ id: row.id, expected: row.status }} submit="Spremi odluku">
                 <label>Status <Choice name="state" value=""

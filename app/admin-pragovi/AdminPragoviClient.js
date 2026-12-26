@@ -176,7 +176,7 @@ export default function AdminPragoviClient({ studiji }) {
             ) : (
               <>
                 <div className="export-title">Izmjene za modul kalkulator</div>
-                <div className="export-sub">Ovo je popis izmjena, a ne cijeli popis studija. U <code>lib/kalkulatorData.js</code> promijeni samo navedene studije.</div>
+                <div className="export-sub">Ovo je popis izmjena, a ne cijeli popis studija. U modulu <code>kalkulator</code> promijeni samo navedene studije.</div>
                 <div className="code-box">{JSON.stringify(izvoz.popis, null, 2)}</div>
               </>
             )}

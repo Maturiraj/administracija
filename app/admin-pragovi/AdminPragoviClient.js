@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from 'react'
 import { useClientState } from '@/lib/hooks/useClientState'
-import { STUDIJI_2025 } from '@/lib/kalkulatorData'
 
 // Popis studija dolazi iz modula kalkulator. Ovdje se spremaju samo izmjene,
 // pa izvoz ne može obrisati studije koji nisu mijenjani.
@@ -68,7 +67,7 @@ nav{position:sticky;top:0;z-index:100;background:rgba(7,9,15,.9);border-bottom:1
 @media(max-width:760px){.table-header{display:none}.table-row{grid-template-columns:1fr 1fr}.cell-izvor{grid-column:1/-1}}
 `
 
-export function pripremiIzvoz(izmjene, studiji = STUDIJI_2025, datum = new Date().toISOString().slice(0, 10)) {
+export function pripremiIzvoz(izmjene, studiji, datum = new Date().toISOString().slice(0, 10)) {
   const popis = []
   const greske = []
   for (const [id, { prag, izvor }] of Object.entries(izmjene)) {
@@ -87,7 +86,8 @@ export function pripremiIzvoz(izmjene, studiji = STUDIJI_2025, datum = new Date(
   return { popis, greske }
 }
 
-export default function AdminPragoviClient() {
+/** Popis s pragovima šalje page.js tek nakon provjere admina, pa ga nema u kodu stranice. */
+export default function AdminPragoviClient({ studiji }) {
   const [izmjene, setIzmjene] = useClientState(() => {
     try {
       const spremljeno = JSON.parse(localStorage.getItem(LS_IZMJENE) || '{}')
@@ -103,10 +103,10 @@ export default function AdminPragoviClient() {
   const broj = Object.keys(izmjene).length
   const redovi = useMemo(() => {
     const q = search.toLowerCase().trim()
-    return STUDIJI_2025.filter((s) =>
+    return studiji.filter((s) =>
       (!q || `${s.studij} ${s.fakultet} ${s.grad}`.toLowerCase().includes(q))
       && (!samoIzmjene || izmjene[`${godina}|${kljucStudija(s)}`]))
-  }, [search, samoIzmjene, izmjene, godina])
+  }, [studiji, search, samoIzmjene, izmjene, godina])
 
   function poruka(message, type = 'success') {
     setToast({ message, type })
@@ -133,7 +133,7 @@ export default function AdminPragoviClient() {
   }
 
   function izvezi() {
-    const rezultat = pripremiIzvoz(izmjene)
+    const rezultat = pripremiIzvoz(izmjene, studiji)
     setIzvoz(rezultat)
     if (rezultat.greske.length || !rezultat.popis.length) return
     navigator.clipboard.writeText(JSON.stringify(rezultat.popis, null, 2)).then(
@@ -154,7 +154,7 @@ export default function AdminPragoviClient() {
       <div className="wrap">
         <h1 className="page-title">Upisni pragovi</h1>
         <div className="page-sub">
-          Popis od {STUDIJI_2025.length} studija dolazi iz <code>lib/kalkulatorData.js</code>. Upiši nove pragove i službeni izvor. Izvoz sadrži samo izmjene.
+          Popis od {studiji.length} studija dolazi iz modula <code>kalkulator</code>. Upiši nove pragove i službeni izvor. Izvoz sadrži samo izmjene.
         </div>
 
         <div className="controls">
@@ -176,7 +176,7 @@ export default function AdminPragoviClient() {
             ) : (
               <>
                 <div className="export-title">Izmjene za modul kalkulator</div>
-                <div className="export-sub">Ovo je popis izmjena, a ne cijeli popis studija. U <code>lib/kalkulatorData.js</code> promijeni samo navedene studije.</div>
+                <div className="export-sub">Ovo je popis izmjena, a ne cijeli popis studija. U modulu <code>kalkulator</code> promijeni samo navedene studije.</div>
                 <div className="code-box">{JSON.stringify(izvoz.popis, null, 2)}</div>
               </>
             )}

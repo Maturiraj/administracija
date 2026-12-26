@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
+import { STUDIJI_2025 } from '@/lib/kalkulatorData'
 import AdminPragoviClient from './AdminPragoviClient'
 
 export default async function AdminPragoviPage() {
@@ -10,7 +11,7 @@ export default async function AdminPragoviPage() {
   } = await supabase.auth.getUser()
 
   if (!user) {
-    redirect('/login')
+    redirect('/prijava?redirect=/admin-pragovi')
   }
 
   const { data: profile } = await supabase
@@ -23,5 +24,5 @@ export default async function AdminPragoviPage() {
     redirect('/')
   }
 
-  return <AdminPragoviClient />
+  return <AdminPragoviClient studiji={STUDIJI_2025} />
 }

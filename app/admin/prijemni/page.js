@@ -5,6 +5,8 @@ import { createClient } from '@/lib/supabase/client'
 import { popisStudija, zapisaniPrag } from './actions'
 import { usporediPrag, zaPrimjenu } from './zaPrimjenu'
 
+const zapis = (n) => (n == null ? '—' : String(n).replace('.', ','))
+
 const STATUS_CONFIG = {
   pending:    { label: 'Pending',    color: '#6a82a8', bg: 'rgba(106,130,168,.1)' },
   new:        { label: 'Novo',       color: '#3ecf6e', bg: 'rgba(62,207,110,.1)' },
@@ -332,7 +334,7 @@ function StagingRow({ row, studiji, selected, onToggle, onMatch, onReject }) {
           <div style={{fontSize:14,fontWeight:600,marginBottom:4}}>{row.studij_naziv}</div>
           <div style={{fontSize:11,color:'var(--muted)',display:'flex',gap:12,flexWrap:'wrap'}}>
             <span>Godina: {row.godina}</span>
-            <span>Prag: <strong style={{color:'var(--text)'}}>{row.prag ?? '\u2014'}</strong></span>
+            <span>Prag: <strong style={{color:'var(--text)'}}>{zapis(row.prag)}</strong></span>
             {row.prijavljenih && <span>Prijava: {row.prijavljenih}</span>}
             {row.upisanih && <span>Upisanih: {row.upisanih}</span>}
           </div>
@@ -344,9 +346,9 @@ function StagingRow({ row, studiji, selected, onToggle, onMatch, onReject }) {
               {Object.entries(row.diff_delta).map(([k, v]) => (
                 <div key={k} style={{marginTop:3}}>
                   <span style={{color:'var(--muted)'}}>{k}:</span>{' '}
-                  <del style={{color:'#f87171'}}>{v.old ?? '\u2014'}</del>
+                  <del style={{color:'#f87171'}}>{zapis(v.old)}</del>
                   {' \u2192 '}
-                  <strong style={{color:'#3ecf6e'}}>{v.new ?? '\u2014'}</strong>
+                  <strong style={{color:'#3ecf6e'}}>{zapis(v.new)}</strong>
                 </div>
               ))}
             </div>

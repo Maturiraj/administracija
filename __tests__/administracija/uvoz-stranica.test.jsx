@@ -56,3 +56,11 @@ it('usporedba prati uvoz: broj prijavljenih je promjena, a praznina nije', () =>
   expect(usporediPrag(null, { prag: 0 }).diff_status).toBe('new');
   expect(usporediPrag(null, { prag: null, upisanih: 3 }).diff_status).toBe('unchanged');
 });
+
+it('prag i promjena pišu se s decimalnim zarezom', async () => {
+  m.redci = [red('a', { prag: 654.3, diff_delta: { prag: { old: null, new: 654.3 } } })];
+  const { container } = render(<Stranica />);
+  fireEvent.click(await screen.findByText(/azvo/i));
+  expect(await screen.findAllByText('654,3')).toHaveLength(2);
+  expect(container.textContent).not.toContain('654.3');
+});

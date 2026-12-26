@@ -44,9 +44,9 @@ it('popis dobiva samo admin, a u kodu stranice ga nema', async () => {
     from: () => ({ select: () => ({ eq: () => ({ single: async () => ({ data: stanje.role && { role: stanje.role } }) }) }) }),
   }) }));
   const { default: Stranica } = await import('@/app/admin-pragovi/page.js?lang.jsx');
-  await expect(Stranica()).rejects.toThrow('/prijava?redirect=/admin-pragovi');
+  await expect(Stranica()).rejects.toThrow(/^\/prijava\?redirect=\/admin-pragovi$/);
   stanje.user = { id: 'u1' };
-  await expect(Stranica()).rejects.toThrow('/');
+  for (stanje.role of [null, 'user', 'editor']) await expect(Stranica()).rejects.toThrow(/^\/$/);
   stanje.role = 'admin';
   expect((await Stranica()).props.studiji).toHaveLength(STUDIJI_2025.length);
   expect(readFileSync('app/admin-pragovi/AdminPragoviClient.js', 'utf8')).not.toMatch(/import .*(kalkulatorData|pragovi2025)/);

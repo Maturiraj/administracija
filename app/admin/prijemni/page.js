@@ -64,7 +64,9 @@ export default function AdminPrijemniPage() {
       setRuns(data || [])
 
       // Load studiji za manual match dropdown
-      setStudiji(await popisStudija().catch((e) => { alert(e.message); return [] }))
+      const popis = await popisStudija().catch(() => ({ greska: 'Popis studija nije učitan.' }))
+      if (popis.greska) alert(popis.greska)
+      setStudiji(popis.podaci ?? [])
     })()
   }, [authorized, supabase])
 
@@ -129,8 +131,9 @@ export default function AdminPrijemniPage() {
     let existing = null
     if (studijId) {
       // Bez usporedbe s postojećim pragom red se ne povezuje, da promjena ne prođe kao nova.
-      try { existing = await zapisaniPrag(studijId, row.godina) }
-      catch (e) { alert(e.message); return }
+      const zapis = await zapisaniPrag(studijId, row.godina).catch(() => ({ greska: 'Prag nije učitan.' }))
+      if (zapis.greska) { alert(zapis.greska); return }
+      existing = zapis.podaci
     }
     await supabase
       .from('pragovi_staging')

@@ -17,21 +17,22 @@ beforeEach(() => { m.user = { id: 'u1' }; m.role = 'admin'; m.greska = null; m.t
 it('podatke dobiva samo admin', async () => {
   for (const [user, role] of [[null, null], [{ id: 'u1' }, 'user'], [{ id: 'u1' }, 'editor']]) {
     Object.assign(m, { user, role });
-    await expect(popisStudija()).rejects.toThrow('Nema pristupa.');
-    await expect(zapisaniPrag('a', 2025)).rejects.toThrow('Nema pristupa.');
+    expect(await popisStudija()).toEqual({ greska: 'Nema pristupa.' });
+    expect(await zapisaniPrag('a', 2025)).toEqual({ greska: 'Nema pristupa.' });
   }
   expect(m.tablice).not.toHaveBeenCalled();
   Object.assign(m, { user: { id: 'u1' }, role: 'admin' });
-  expect(await popisStudija()).toEqual([{ id: 'a' }]);
-  expect(await zapisaniPrag('a', 2025)).toEqual({ prag: 600 });
+  expect(await popisStudija()).toEqual({ podaci: [{ id: 'a' }] });
+  expect(await zapisaniPrag('a', 2025)).toEqual({ podaci: { prag: 600 } });
 });
 
 it('greška i neispravan zahtjev nisu prazan rezultat', async () => {
   m.greska = { message: 'x' };
-  await expect(popisStudija()).rejects.toThrow();
-  await expect(zapisaniPrag('a', 2025)).rejects.toThrow();
-  await expect(zapisaniPrag({}, 2025)).rejects.toThrow('Neispravan zahtjev.');
-  await expect(zapisaniPrag('a', '2025')).rejects.toThrow('Neispravan zahtjev.');
+  expect((await popisStudija()).greska).toBeTruthy();
+  expect((await zapisaniPrag('a', 2025)).greska).toBeTruthy();
+  m.greska = null;
+  expect(await zapisaniPrag({}, 2025)).toEqual({ greska: 'Neispravan zahtjev.' });
+  expect(await zapisaniPrag('a', '2025')).toEqual({ greska: 'Neispravan zahtjev.' });
 });
 
 it('stranica koristi zajedničku prijavu i ne čita zaštićene tablice', () => {

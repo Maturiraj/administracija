@@ -10,7 +10,8 @@ const dateTime = new Intl.DateTimeFormat('hr-HR', {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Zagreb',
 })
 const roles = { user: 'Korisnik', editor: 'Urednik', admin: 'Administrator' }
-const changeableRoles = { user: roles.user, editor: roles.editor }
+// »Urednik« zasad ne daje nikakva prava: ne dodjeljuje se, postojeći se može vratiti na korisnika.
+const changeableRoles = { user: roles.user }
 const plans = { free: 'Besplatni', starter: 'Standard', standard: 'Standard', pro: 'Pro' }
 const issues = {
   missing_key: 'Nedostaje ključ', ambiguous: 'Nejasan zapis', missing_media: 'Nedostaje medij',
@@ -174,11 +175,11 @@ function Users({ data, filters, actorId, hasNext }) {
           displayDate(row.created_at), row.blocked ? 'Blokiran' : row.confirmed_at ? 'Potvrđen' : 'Nepotvrđen',
           label(roles, row.role),
           row.plan ? <>{label(plans, row.plan)} · {label(paymentStates, row.payment_status)}<small>Razdoblje do {displayDate(row.current_period_end)}</small></> : 'Bez zapisa',
-          data.canManageRoles && row.id !== actorId && Object.hasOwn(changeableRoles, row.role) && (
+          data.canManageRoles && row.id !== actorId && row.role === 'editor' && (
             <details>
               <summary>Promijeni ulogu</summary>
               <ActionForm operation="role.set" fields={{ id: row.id, expected: row.role }} submit="Spremi ulogu">
-                <label>Nova uloga <Choice name="role" options={changeableRoles} value={row.role} /></label>
+                <label>Nova uloga <Choice name="role" options={changeableRoles} value="user" /></label>
               </ActionForm>
             </details>
           ),

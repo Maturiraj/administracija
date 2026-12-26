@@ -3,6 +3,7 @@ import { useEffect, useState, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { popisStudija, zapisaniPrag } from './actions'
+import { zaPrimjenu } from './zaPrimjenu'
 
 const STATUS_CONFIG = {
   pending:    { label: 'Pending',    color: '#6a82a8', bg: 'rgba(106,130,168,.1)' },
@@ -95,7 +96,7 @@ export default function AdminPrijemniPage() {
   }, [stagingRows, filter])
 
   const actionableRows = useMemo(() =>
-    filteredRows.filter(r => (r.diff_status === 'new' || r.diff_status === 'changed') && r.studij_id),
+    filteredRows.filter(zaPrimjenu),
     [filteredRows]
   )
 
@@ -116,10 +117,11 @@ export default function AdminPrijemniPage() {
   }
 
   const handleApplyBatch = async () => {
-    if (selectedIds.size === 0) return
-    if (!confirm(`Primijeniti ${selectedIds.size} promjena u production?`)) return
+    const ids = stagingRows.filter(r => selectedIds.has(r.id) && zaPrimjenu(r)).map(r => r.id)
+    if (ids.length === 0) return
+    if (!confirm(`Primijeniti ${ids.length} promjena u production?`)) return
     const { data, error } = await supabase.rpc('apply_staging_batch', {
-      p_ids: Array.from(selectedIds),
+      p_ids: ids,
     })
     if (error) { alert('Greška: ' + error.message); return }
     alert(`Primijenjeno: ${data.applied}, neuspjelo: ${data.failed}`)
@@ -135,18 +137,14 @@ export default function AdminPrijemniPage() {
       if (zapis.greska) { alert(zapis.greska); return }
       existing = zapis.podaci
     }
-    await supabase
-      .from('pragovi_staging')
-      .update({
-        studij_id: studijId,
-        diff_status: studijId ? 'pending' : 'unmatched',
-      })
-      .eq('id', stagingId)
-
+    // Povezivanje i ishod usporedbe upisuju se zajedno, da red ne ostane na pola.
+    let promjena = { studij_id: null, diff_status: 'unmatched', diff_delta: null }
     if (studijId) {
       let newStatus = 'new'
       let delta = null
-      if (existing) {
+      if (row.prag == null) {
+        newStatus = 'pending'
+      } else if (existing) {
         const d = {}
         if (existing.prag !== row.prag) d.prag = { old: existing.prag, new: row.prag }
         if (Object.keys(d).length > 0) {
@@ -157,11 +155,10 @@ export default function AdminPrijemniPage() {
         }
       }
 
-      await supabase
-        .from('pragovi_staging')
-        .update({ diff_status: newStatus, diff_delta: delta })
-        .eq('id', stagingId)
+      promjena = { studij_id: studijId, diff_status: newStatus, diff_delta: delta }
     }
+    const { error } = await supabase.from('pragovi_staging').update(promjena).eq('id', stagingId)
+    if (error) alert('Red nije povezan: ' + error.message)
 
     setSelectedRun(r => ({ ...r }))
   }
@@ -334,7 +331,7 @@ export default function AdminPrijemniPage() {
 function StagingRow({ row, studiji, selected, onToggle, onMatch, onReject }) {
   const [expanded, setExpanded] = useState(false)
   const cfg = STATUS_CONFIG[row.diff_status] || STATUS_CONFIG.pending
-  const canApply = (row.diff_status === 'new' || row.diff_status === 'changed') && row.studij_id
+  const canApply = zaPrimjenu(row)
 
   return (
     <div className="ad-row" style={{borderColor: selected ? 'var(--blue)' : 'var(--bdr)'}}>
@@ -398,7 +395,8 @@ function StagingRow({ row, studiji, selected, onToggle, onMatch, onReject }) {
           <button onClick={() => setExpanded(!expanded)} className="ad-btn ad-btn-ghost" style={{fontSize:11}}>
             {expanded ? '\u25b2' : '\u25bc'} Raw
           </button>
-          {(row.diff_status === 'new' || row.diff_status === 'changed') && row.studij_id && (
+          {row.prag == null && <span style={{fontSize:12,color:'var(--muted)'}}>Bez praga, ne primjenjuje se</span>}
+          {canApply && (
             <button onClick={() => onReject('Ru\u010dno odbi\u0107eno')} className="ad-btn ad-btn-s" style={{fontSize:11}}>Odbij</button>
           )}
         </div>

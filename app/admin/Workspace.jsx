@@ -9,6 +9,8 @@ const number = new Intl.NumberFormat('hr-HR')
 const dateTime = new Intl.DateTimeFormat('hr-HR', {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Zagreb',
 })
+// Prijave iz ispita i skripti pamte samo dan.
+const dayOnly = new Intl.DateTimeFormat('hr-HR', { dateStyle: 'medium', timeZone: 'UTC' })
 const roles = { user: 'Korisnik', editor: 'Urednik', admin: 'Administrator' }
 const changeableRoles = { user: roles.user, editor: roles.editor }
 const plans = { free: 'Besplatni', starter: 'Standard', standard: 'Standard', pro: 'Pro' }
@@ -18,7 +20,12 @@ const issues = {
 }
 const reviewStates = { review: 'Na pregledu', approved: 'Urednički odobreno', withdrawn: 'Povučeno iz reda' }
 const reportStates = { open: 'Otvorena', reviewed: 'Pregledana', resolved: 'Riješena', dismissed: 'Odbačena' }
-const reportReasons = { incorrect: 'Netočno pitanje ili odgovor', outdated: 'Zastarjelo', ambiguous: 'Nejasno', other: 'Drugo' }
+const reportReasons = {
+  incorrect: 'Netočno pitanje ili odgovor', ambiguous: 'Nejasno', outdated: 'Zastarjelo',
+  typo: 'Pravopis ili tipfeler', media: 'Slika, zvuk ili formula', other: 'Drugo',
+}
+const reportSources = { igra: 'Igra', ispit: 'Ispit', skripta: 'Skripta' }
+const errorOrigins = { preglednik: 'Preglednik', posluzitelj: 'Poslužitelj' }
 const learningMode = { exam: 'Ispit', practice: 'Vježba' }
 const coverage = {
   published: 'Objavljeno', legacy_available: 'Postojeća izvedba', qa: 'U provjeri', missing: 'Nedostaje',
@@ -42,7 +49,7 @@ const paymentStates = {
 const panelNames = {
   users: 'Korisnici i ovlasti', content: 'Urednički red', learning: 'Zabilježena aktivnost',
   billing: 'Pretplate i webhookovi', admissions: 'Upisni uvozi i kalendar 2027.',
-  health: 'Status aplikacije', audit: 'Audit', attention: 'Traži pažnju',
+  reports: 'Prijave grešaka u zadacima', errors: 'Kvarovi', health: 'Status aplikacije', audit: 'Audit', attention: 'Traži pažnju',
 }
 const auditActions = {
   'panel.read': 'Otvaranje prikaza', 'role.set': 'Promjena uloge',
@@ -100,14 +107,14 @@ function Table({ title, columns, rows, empty }) {
   )
 }
 
-function Filters({ panel, filters, subjects, period, search, mode }) {
+function Filters({ panel, filters, subjects, period, search, mode, status }) {
   return (
     <form className={styles.filters} action="/admin" method="get">
       <input type="hidden" name="tab" value={panel} />
       {search && <label>Adresa e-pošte ili ID<input type="search" name="q" defaultValue={filters.q} maxLength={128} /></label>}
       {period && (
         <label>Razdoblje<select name="days" defaultValue={filters.days}>
-          {[7, 30, 90].map(days => <option key={days} value={days}>Zadnjih {days} dana</option>)}
+          {(period === true ? [7, 30, 90] : period).map(days => <option key={days} value={days}>Zadnjih {days} dana</option>)}
         </select></label>
       )}
       {!!subjects?.length && (
@@ -120,6 +127,12 @@ function Filters({ panel, filters, subjects, period, search, mode }) {
         <label>Način<select name="mode" defaultValue={filters.mode}>
           <option value="">Svi načini</option>
           {Object.entries(learningMode).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+        </select></label>
+      )}
+      {status && (
+        <label>Stanje<select name="status" defaultValue={filters.status}>
+          <option value="">Za obradu</option>
+          <option value="zatvoreno">Riješene i odbačene</option>
         </select></label>
       )}
       <button type="submit">Primijeni</button>
@@ -414,22 +427,60 @@ function Health({ data, filters }) {
           count(row.count), row.kind === 'document_load' && Number.isSafeInteger(row.p95_ms) ? `${count(row.p95_ms)} ms` : '—',
           displayDate(row.latest),
         ])} />
-      <section className={styles.panel}>
-        <h3>Prijave pitanja u igri</h3>
-        <p>Do 40 zadnjih otvorenih ili pregledanih prijava, neovisno o razdoblju mjerenja.</p>
-        <Table title="Prijave pitanja" columns={['Pitanje', 'Oznaka razloga', 'Status', 'Zaprimljena', 'Radnja']}
-          empty="Trenutačno nema prijava za obradu."
-          rows={data.reports.map(row => [
-            row.id, row.question_id, label(reportReasons, row.reason), label(reportStates, row.status), displayDate(row.created_at),
-            <details key="action">
-              <summary>Obradi prijavu</summary>
-              <ActionForm operation="question.resolve" fields={{ id: row.id, expected: row.status }} submit="Spremi odluku">
-                <label>Status <Choice name="state" value=""
-                  options={{ '': 'Odaberi status', ...Object.fromEntries(Object.entries(reportStates).filter(([id]) => id !== 'open' && id !== row.status)) }} /></label>
-              </ActionForm>
-            </details>,
-          ])} />
-      </section>
+    </>
+  )
+}
+
+function Reports({ data, filters, subjects, hasNext }) {
+  return (
+    <>
+      <Filters panel="reports" filters={filters} subjects={subjects} status />
+      <p>Prijave iz ispita i skripti ne sadrže podatke o učeniku. Zatvorene se brišu nakon 180 dana, a sve nakon godinu dana.</p>
+      {data.rows.length ? (
+        <ul className={styles.entries}>{data.rows.map(row => {
+          const open = ['open', 'reviewed'].includes(row.status)
+          return (
+            <li key={row.id}>
+              <h3>{label(subjectNames, row.subject)} · {row.question_id}</h3>
+              <p>
+                {label(reportReasons, row.reason)} · {label(reportSources, row.source)} · {label(reportStates, row.status)} · {row.source === 'igra' ? displayDate(row.created_at) : dayOnly.format(new Date(row.created_at))}
+                {open && row.open_for_question > 1 && <> · otvorenih prijava za ovaj zadatak: {count(row.open_for_question)}</>}
+              </p>
+              {row.details && <blockquote className={styles.quote}>{row.details}</blockquote>}
+              {open && (
+                <details>
+                  <summary>Obradi prijavu</summary>
+                  <ActionForm key={row.status} operation="question.resolve" fields={{ id: row.id, expected: row.status }} submit="Spremi odluku">
+                    <label>Status <Choice name="state" value=""
+                      options={{ '': 'Odaberi status', ...Object.fromEntries(Object.entries(reportStates).filter(([id]) => id !== 'open' && id !== row.status)) }} /></label>
+                  </ActionForm>
+                </details>
+              )}
+            </li>
+          )
+        })}</ul>
+      ) : <p className={styles.empty}>Nema prijava za ovaj pregled.</p>}
+      <Pagination panel="reports" filters={{ subject: filters.subject, status: filters.status, page: filters.page }} hasNext={hasNext} />
+    </>
+  )
+}
+
+function Errors({ data, filters, hasNext }) {
+  const days = Math.min(filters.days, 30)
+  return (
+    <>
+      <Filters panel="errors" filters={{ ...filters, days }} period={[7, 30]} />
+      <p>Isti kvarovi su spojeni u jedan zapis. Broj pokazuje koliko je puta kvar zabilježen, a stvaran broj može biti veći. Zapis se briše 30 dana nakon zadnje pojave.</p>
+      {data.rows.length ? (
+        <ul className={styles.entries}>{data.rows.map(row => (
+          <li key={row.fingerprint}>
+            <h3>{row.name}: {row.message || 'poruka nije spremljena'}</h3>
+            <p>{label(errorOrigins, row.origin)} · {row.route} · zabilježeno {count(row.count)}×</p>
+            <p>Zadnji put {displayDate(row.last_seen)}, prvi put {displayDate(row.first_seen)}{row.location && <> · {row.location}</>}</p>
+          </li>
+        ))}</ul>
+      ) : <p className={styles.empty}>U ovom razdoblju nema zabilježenih kvarova.</p>}
+      <Pagination panel="errors" filters={{ days, page: filters.page }} hasNext={hasNext} />
     </>
   )
 }
@@ -452,7 +503,7 @@ function Audit({ data, filters, hasNext }) {
 function Attention({ data, filters }) {
   const items = [
     ['Uredničke stavke na pregledu', data.contentReviews, 'content'],
-    ['Prijave pitanja za obradu', data.questionReports, 'health'],
+    ['Prijave zadataka za obradu', data.questionReports, 'reports'],
     ['Upisni pragovi za provjeru', data.thresholds, 'admissions'],
     ['Webhookovi za provjeru', data.webhookIssues, 'billing'],
     ['Zabilježene pogreške', data.clientErrors, 'health'],
@@ -469,7 +520,7 @@ function Attention({ data, filters }) {
   )
 }
 
-const panels = { users: Users, content: Content, learning: Learning, billing: Billing, admissions: Admissions, health: Health, audit: Audit, attention: Attention }
+const panels = { users: Users, content: Content, learning: Learning, billing: Billing, admissions: Admissions, reports: Reports, errors: Errors, health: Health, audit: Audit, attention: Attention }
 
 export default function Workspace({ panel, data, filters, subjects, actorId, calendar, hasNext }) {
   const Panel = panels[panel]

@@ -182,6 +182,21 @@
   gap: 1rem;
 }
 
+.quote {
+  margin: 0 0 0.75rem;
+  padding-inline-start: 0.75rem;
+  border-inline-start: 3px solid color-mix(in srgb, currentColor 28%, transparent);
+  white-space: pre-line;
+}
+
+.entries li {
+  overflow-wrap: anywhere;
+}
+
+.entries h3 {
+  font-size: 1rem;
+}
+
 .entries h4 {
   margin: 0 0 0.4rem;
   overflow-wrap: anywhere;

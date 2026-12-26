@@ -2,48 +2,13 @@
 
 import { useMemo, useState } from 'react'
 import { useClientState } from '@/lib/hooks/useClientState'
+import { STUDIJI_2025 } from '@/lib/kalkulatorData'
 
-const INITIAL_DATA = [
-  ["Medicina","Medicinski fakultet","Zagreb",962.0,960.0,962.0],
-  ["Dentalna medicina","Stomatološki fakultet","Zagreb",null,820.0,810.0],
-  ["Farmacija","Farmaceutsko-biokemijski","Zagreb",878.5,750.0,673.8],
-  ["Veterinarska medicina","Veterinarski fakultet","Zagreb",780.0,780.0,780.0],
-  ["Medicina","Medicinski fakultet","Split",null,780.0,775.0],
-  ["Medicina","Medicinski fakultet","Rijeka",null,622.0,622.0],
-  ["Medicina","Medicinski fakultet","Osijek",null,600.0,598.0],
-  ["Psihologija","Filozofski fakultet","Zagreb",820.0,718.0,715.4],
-  ["Logopedija","Edukacijsko-rehabilitacijski","Zagreb",870.8,840.0,831.3],
-  ["Socijalni rad","Pravni fakultet","Zagreb",null,720.0,715.0],
-  ["Socijalna pedagogija","Edukacijsko-rehabilitacijski","Zagreb",781.9,760.0,761.4],
-  ["Pravo","Pravni fakultet","Zagreb",630.0,628.0,625.0],
-  ["Pravo","Pravni fakultet","Split",null,580.0,575.0],
-  ["Politologija","Fakultet pol. znanosti","Zagreb",694.0,620.0,615.9],
-  ["Novinarstvo","Fakultet pol. znanosti","Zagreb",742.0,630.0,623.3],
-  ["Elektrotehnika i IT i Računarstvo","FER","Zagreb",775.3,758.0,739.2],
-  ["Računarstvo","FER","Zagreb",null,760.0,755.0],
-  ["Računarstvo","FOI","Varaždin",null,650.0,648.0],
-  ["Informatika (stručni)","FOI","Varaždin",477.5,478.0,477.5],
-  ["Mehatronika i robotika","FER","Zagreb",680.0,690.0,686.1],
-  ["Strojarstvo","FSB","Zagreb",490.0,508.0,518.1],
-  ["Brodogradnja","FSB","Zagreb",462.0,430.0,423.2],
-  ["Arhitektura i urbanizam","Arhitektonski fakultet","Zagreb",675.8,658.0,642.7],
-  ["Dizajn","Arhitektonski fakultet","Zagreb",692.4,688.0,684.1],
-  ["Građevinarstvo","Građevinski fakultet","Zagreb",535.0,525.0,520.0],
-  ["Matematika","PMF","Zagreb",812.0,805.0,800.0],
-  ["Fizika","PMF","Zagreb",748.0,742.0,740.0],
-  ["Biologija","PMF","Zagreb",710.0,708.0,705.0],
-  ["Kemija","PMF","Zagreb",680.0,668.0,660.0],
-  ["Molekularna biologija","PMF","Zagreb",756.0,748.0,745.0],
-  ["Poslovna ekonomija","Ekonomski fakultet","Zagreb",508.8,495.0,485.7],
-  ["Ekonomija","Ekonomski fakultet","Zagreb",472.4,468.0,465.7],
-  ["Ekonomija","Ekonomski fakultet","Split",null,440.0,438.0],
-  ["Ekonomija","Ekonomski fakultet","Osijek",null,400.0,398.0],
-  ["Kineziologija (Izobrazba trenera)","KIF","Zagreb",910.0,906.0,905.0],
-  ["Promet","Fakultet prometnih znanosti","Zagreb",480.0,422.0,420.0],
-  ["Aeronautika","Fakultet prometnih znanosti","Zagreb",545.0,582.0,580.0],
-  ["Dentalna medicina","Medicinski fakultet","Rijeka",627.2,640.0,651.5],
-  ["Rehabilitacija","Edukacijsko-rehabilitacijski","Zagreb",811.1,785.0,779.0],
-]
+// Popis studija dolazi iz modula kalkulator. Ovdje se spremaju samo izmjene,
+// pa izvoz ne može obrisati studije koji nisu mijenjani.
+const LS_IZMJENE = 'admin_pragovi_izmjene'
+const GODINE = ['2025', '2026']
+const kljucStudija = (s) => [s.studij, s.fakultet, s.grad].join('|')
 
 const CSS = `
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
@@ -74,8 +39,8 @@ nav{position:sticky;top:0;z-index:100;background:rgba(7,9,15,.9);border-bottom:1
 .btn-danger:hover{background:rgba(240,92,92,.2)}
 .year-select{padding:9px 14px;background:var(--s2);border:1px solid var(--border);border-radius:10px;color:var(--txt);font-family:inherit;font-size:13px;font-weight:600;cursor:pointer}
 .table-wrap{background:var(--s1);border:1px solid var(--border);border-radius:16px;overflow:hidden}
-.table-header{display:grid;grid-template-columns:2fr 1.2fr 1fr 1fr 1fr 1fr 120px;padding:10px 16px;background:var(--s2);border-bottom:1px solid var(--border);font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);gap:8px}
-.table-row{display:grid;grid-template-columns:2fr 1.2fr 1fr 1fr 1fr 1fr 120px;padding:10px 16px;border-bottom:1px solid rgba(255,255,255,.04);gap:8px;align-items:center;transition:background .15s}
+.table-header{display:grid;grid-template-columns:2fr 1fr 1fr 1fr 2fr 60px;padding:10px 16px;background:var(--s2);border-bottom:1px solid var(--border);font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);gap:8px}
+.table-row{display:grid;grid-template-columns:2fr 1fr 1fr 1fr 2fr 60px;padding:10px 16px;border-bottom:1px solid rgba(255,255,255,.04);gap:8px;align-items:center;transition:background .15s}
 .table-row:last-child{border-bottom:none}
 .table-row:hover{background:var(--s2)}
 .table-row.edited{background:rgba(233,180,70,.06);border-left:3px solid var(--gold)}
@@ -100,160 +65,81 @@ nav{position:sticky;top:0;z-index:100;background:rgba(7,9,15,.9);border-bottom:1
 .export-title{font-size:14px;font-weight:700;margin-bottom:8px;color:var(--txt)}
 .export-sub{font-size:12px;color:var(--muted);margin-bottom:14px;line-height:1.6}
 .code-box{background:var(--s2);border:1px solid var(--border);border-radius:10px;padding:14px;font-family:monospace;font-size:12px;color:var(--txt);overflow-x:auto;white-space:pre;max-height:300px;overflow-y:auto;line-height:1.6}
+@media(max-width:760px){.table-header{display:none}.table-row{grid-template-columns:1fr 1fr}.cell-izvor{grid-column:1/-1}}
 `
 
-function mapInitialData() {
-  return INITIAL_DATA.map((d) => ({
-    studij: d[0],
-    fakultet: d[1],
-    grad: d[2],
-    p2023: d[3],
-    p2024: d[4],
-    p2025: d[5],
-    p2026: null,
-    edited: false,
-    original2025: d[5],
-    original2026: null,
-  }))
-}
-
-function getYearKey(y) {
-  return { '2023': 'p2023', '2024': 'p2024', '2025': 'p2025', '2026': 'p2026' }[y] || 'p2025'
+export function pripremiIzvoz(izmjene, studiji = STUDIJI_2025, datum = new Date().toISOString().slice(0, 10)) {
+  const popis = []
+  const greske = []
+  for (const [id, { prag, izvor }] of Object.entries(izmjene)) {
+    const [godina, ...ostatak] = id.split('|')
+    const studij = studiji.find((s) => kljucStudija(s) === ostatak.join('|'))
+    const naziv = studij ? `${studij.studij} (${studij.grad}), ${godina}.` : `${ostatak.join(', ')}, ${godina}.`
+    const broj = Number(String(prag ?? '').replace(',', '.'))
+    if (!studij) greske.push(`${naziv}: studija više nema na popisu`)
+    else if (!(broj > 0 && broj <= 1000)) greske.push(`${naziv}: prag mora biti između 0 i 1000`)
+    else if (!/^https?:\/\/\S+$/.test(izvor?.trim() ?? '')) greske.push(`${naziv}: nedostaje poveznica na službeni izvor`)
+    else popis.push({
+      studij: studij.studij, fakultet: studij.fakultet, grad: studij.grad, godina: Number(godina),
+      dosadasnjiPrag2025: studij.prag, prag: broj, izvor: izvor.trim(), provjereno: datum,
+    })
+  }
+  return { popis, greske }
 }
 
 export default function AdminPragoviClient() {
-  const [data, setData] = useClientState(() => {
+  const [izmjene, setIzmjene] = useClientState(() => {
     try {
-      const saved = localStorage.getItem('admin_pragovi')
-      return saved ? JSON.parse(saved) : mapInitialData()
-    } catch { return mapInitialData() }
-  }, [])
-  const [activeYear, setActiveYear] = useState('2025')
+      const spremljeno = JSON.parse(localStorage.getItem(LS_IZMJENE) || '{}')
+      return spremljeno && typeof spremljeno === 'object' && !Array.isArray(spremljeno) ? spremljeno : {}
+    } catch { return {} }
+  }, {})
+  const [godina, setGodina] = useState('2026')
   const [search, setSearch] = useState('')
-  const [lastSave, setLastSave] = useState('Nije sačuvano')
-  const [exportText, setExportText] = useState('// Klikni "Sačuvaj sve" za generiranje...')
+  const [samoIzmjene, setSamoIzmjene] = useState(false)
+  const [izvoz, setIzvoz] = useState(null)
   const [toast, setToast] = useState(null)
 
-  function showToast(message, type = 'success') {
+  const broj = Object.keys(izmjene).length
+  const redovi = useMemo(() => {
+    const q = search.toLowerCase().trim()
+    return STUDIJI_2025.filter((s) =>
+      (!q || `${s.studij} ${s.fakultet} ${s.grad}`.toLowerCase().includes(q))
+      && (!samoIzmjene || izmjene[`${godina}|${kljucStudija(s)}`]))
+  }, [search, samoIzmjene, izmjene, godina])
+
+  function poruka(message, type = 'success') {
     setToast({ message, type })
     setTimeout(() => setToast(null), 3000)
   }
 
-  function saveState(nextData = data) {
-    localStorage.setItem('admin_pragovi', JSON.stringify(nextData))
-    setLastSave(`Sačuvano ${new Date().toLocaleTimeString('hr-HR')}`)
+  function spremi(sljedece) {
+    setIzmjene(sljedece)
+    setIzvoz(null)
+    try { localStorage.setItem(LS_IZMJENE, JSON.stringify(sljedece)) } catch { poruka('Izmjene nisu spremljene u pregledniku', 'error') }
   }
 
-  const filtered = useMemo(() => {
-    const q = search.toLowerCase().trim()
-    return data.filter(
-      (d) =>
-        d.studij.toLowerCase().includes(q) ||
-        d.grad.toLowerCase().includes(q)
+  function promijeni(id, polje, vrijednost) {
+    const red = { prag: '', izvor: '', ...izmjene[id], [polje]: vrijednost }
+    const sljedece = { ...izmjene, [id]: red }
+    if (!String(red.prag).trim() && !red.izvor.trim()) delete sljedece[id]
+    spremi(sljedece)
+  }
+
+  function ukloni(id) {
+    const sljedece = { ...izmjene }
+    delete sljedece[id]
+    spremi(sljedece)
+  }
+
+  function izvezi() {
+    const rezultat = pripremiIzvoz(izmjene)
+    setIzvoz(rezultat)
+    if (rezultat.greske.length || !rezultat.popis.length) return
+    navigator.clipboard.writeText(JSON.stringify(rezultat.popis, null, 2)).then(
+      () => poruka('Popis izmjena je kopiran'),
+      () => poruka('Kopiranje nije uspjelo', 'error')
     )
-  }, [data, search])
-
-  const editedCount = useMemo(() => data.filter((d) => d.edited).length, [data])
-
-  const avg2025 = useMemo(() => {
-    const valid = data.filter((d) => typeof d.p2025 === 'number')
-    if (!valid.length) return '—'
-    return Math.round(valid.reduce((a, d) => a + d.p2025, 0) / valid.length)
-  }, [data])
-
-  function updateVal(idx, key, val) {
-    setData((prev) =>
-      prev.map((item, i) => {
-        if (i !== idx) return item
-        const num = val === '' ? null : parseFloat(val)
-        const compareBase = key === 'p2026' ? item.original2026 : item.original2025
-        return {
-          ...item,
-          [key]: num,
-          edited: num !== compareBase,
-        }
-      })
-    )
-  }
-
-  function resetRow(idx) {
-    const yk = getYearKey(activeYear)
-    setData((prev) =>
-      prev.map((item, i) => {
-        if (i !== idx) return item
-        const resetValue = yk === 'p2026' ? item.original2026 : item.original2025
-        return {
-          ...item,
-          [yk]: resetValue,
-          edited: false,
-        }
-      })
-    )
-  }
-
-  function resetAll() {
-    const ok = window.confirm('Resetirati sve izmjene?')
-    if (!ok) return
-
-    setData((prev) =>
-      prev.map((d) => ({
-        ...d,
-        p2025: d.original2025,
-        p2026: d.original2026,
-        edited: false,
-      }))
-    )
-    showToast('↺ Sve izmjene resetirane', 'success')
-  }
-
-  function clearStorage() {
-    const ok = window.confirm('Obrisati sve sačuvane podatke?')
-    if (!ok) return
-
-    localStorage.removeItem('admin_pragovi')
-    const fresh = mapInitialData()
-    setData(fresh)
-    setLastSave('Nije sačuvano')
-    setExportText('// Klikni "Sačuvaj sve" za generiranje...')
-    showToast('🗑 Podaci obrisani', 'success')
-  }
-
-  function exportJSON(nextData = data) {
-    const studiji = nextData
-      .map(
-        (d) =>
-          `  { studij:"${d.studij}", fakultet:"${d.fakultet}", grad:"${d.grad}", prag:${d.p2025 ?? 'null'}, polje:"—" }`
-      )
-      .join(',\n')
-
-    const prag2023 = nextData
-      .filter((d) => d.p2023)
-      .map((d) => `  "${d.studij}_${d.grad}": ${d.p2023}`)
-      .join(',\n')
-
-    const output = `// ─── GENERIRANO: ${new Date().toLocaleString('hr-HR')} ───────────────────────
-// Kopiraj u kalkulatorData.js
-
-export const STUDIJI_2025 = [
-${studiji}
-];
-
-export const PRAG_2023 = {
-${prag2023}
-};`
-
-    setExportText(output)
-
-    navigator.clipboard.writeText(output).then(
-      () => showToast('📋 Kopirano u clipboard!', 'success'),
-      () => showToast('Greška pri kopiranju u clipboard', 'error')
-    )
-  }
-
-  function saveAll() {
-    saveState(data)
-    exportJSON(data)
-    showToast('✓ Sačuvano i eksportirano!', 'success')
   }
 
   return (
@@ -261,172 +147,64 @@ ${prag2023}
       <style>{CSS}</style>
 
       <nav>
-        <div className="nav-brand">
-          <div className="nav-dot" />
-          maturiraj.hr
-          <span className="nav-badge">Admin</span>
-        </div>
-
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-          <span style={{ fontSize: 12, color: 'var(--muted)' }}>{lastSave}</span>
-          <button className="btn btn-ghost" onClick={() => exportJSON()}>
-            📥 Export JSON
-          </button>
-          <button className="btn btn-green" onClick={saveAll}>
-            💾 Sačuvaj sve
-          </button>
-        </div>
+        <div className="nav-brand"><div className="nav-dot" />maturiraj.hr<span className="nav-badge">Admin</span></div>
+        <button className="btn btn-green" onClick={izvezi} disabled={!broj}>Izvezi izmjene ({broj})</button>
       </nav>
 
       <div className="wrap">
-        <div className="page-title">📊 Ažuriranje pragova bodova</div>
+        <h1 className="page-title">Upisni pragovi</h1>
         <div className="page-sub">
-          Ažuriraj bodovne pragove za svaku godinu. Promjene se eksportaju kao JSON koji kopiraš u <code>kalkulatorData.js</code>.
-        </div>
-
-        <div className="stats-row">
-          <div className="stat-card">
-            <div className="stat-val">{data.length || '—'}</div>
-            <div className="stat-lbl">Ukupno studija</div>
-          </div>
-          <div className="stat-card">
-            <div className="stat-val" style={{ color: 'var(--gold)' }}>{editedCount}</div>
-            <div className="stat-lbl">Izmijenjeno</div>
-          </div>
-          <div className="stat-card">
-            <div className="stat-val" style={{ color: 'var(--green)' }}>{avg2025}</div>
-            <div className="stat-lbl">Prosj. prag 2025</div>
-          </div>
-          <div className="stat-card">
-            <div className="stat-val">{activeYear}</div>
-            <div className="stat-lbl">Aktivna godina</div>
-          </div>
+          Popis od {STUDIJI_2025.length} studija dolazi iz <code>lib/kalkulatorData.js</code>. Upiši nove pragove i službeni izvor. Izvoz sadrži samo izmjene.
         </div>
 
         <div className="controls">
-          <input
-            className="search-box"
-            placeholder="🔍 Pretraži studij ili grad..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-
-          <select
-            className="year-select"
-            value={activeYear}
-            onChange={(e) => setActiveYear(e.target.value)}
-          >
-            <option value="2025">2025</option>
-            <option value="2026">2026 (unos)</option>
+          <input className="search-box" placeholder="Pretraži studij, fakultet ili grad" aria-label="Pretraži studije" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <select className="year-select" aria-label="Godina unosa" value={godina} onChange={(e) => setGodina(e.target.value)}>
+            {GODINE.map((g) => <option key={g} value={g}>{g === '2025' ? '2025. (ispravak)' : `${g}. (unos)`}</option>)}
           </select>
-
-          <button className="btn btn-ghost" onClick={resetAll}>
-            ↺ Reset izmjena
-          </button>
-
-          <button className="btn btn-danger" onClick={clearStorage}>
-            🗑 Obriši sve
-          </button>
+          <button className="btn btn-ghost" aria-pressed={samoIzmjene} onClick={() => setSamoIzmjene((v) => !v)}>{samoIzmjene ? 'Prikaži sve' : 'Samo izmjene'}</button>
+          <button className="btn btn-danger" disabled={!broj} onClick={() => { if (window.confirm(`Obrisati sve izmjene (${broj})?`)) spremi({}) }}>Obriši izmjene</button>
         </div>
 
-        <div className="table-wrap">
-          <div className="table-header">
-            <div>Studij</div>
-            <div>Grad</div>
-            <div>2023</div>
-            <div>2024</div>
-            <div>{activeYear} (prag)</div>
-            <div>Trend</div>
-            <div style={{ textAlign: 'right' }}>Akcije</div>
-          </div>
-
-          <div>
-            {filtered.length === 0 ? (
-              <div style={{ padding: 32, textAlign: 'center', color: 'var(--muted)', fontSize: 14 }}>
-                Nema rezultata za &quot;{search}&quot;
-              </div>
+        {izvoz && (
+          <div className="export-section" style={{ marginBottom: 20 }}>
+            {izvoz.greske.length > 0 ? (
+              <>
+                <div className="export-title" role="alert">Izvoz nije napravljen. Ispravi:</div>
+                <ul className="export-sub">{izvoz.greske.map((g) => <li key={g}>{g}</li>)}</ul>
+              </>
             ) : (
-              filtered.map((d) => {
-                const idx = data.findIndex(
-                  (x) => x.studij === d.studij && x.grad === d.grad && x.fakultet === d.fakultet
-                )
-
-                const delta =
-                  typeof d.p2025 === 'number' && typeof d.p2024 === 'number'
-                    ? d.p2025 - d.p2024
-                    : 0
-
-                const trend =
-                  typeof d.p2025 === 'number' && typeof d.p2024 === 'number'
-                    ? delta > 5
-                      ? 'up'
-                      : delta < -5
-                        ? 'down'
-                        : 'flat'
-                    : 'flat'
-
-                const trendLabel =
-                  trend === 'up'
-                    ? `↑ +${delta.toFixed(1)}`
-                    : trend === 'down'
-                      ? `↓ ${delta.toFixed(1)}`
-                      : '→ Stabilan'
-
-                const yearKey = getYearKey(activeYear)
-                const val = d[yearKey] ?? ''
-
-                return (
-                  <div
-                    key={`${d.studij}-${d.grad}-${d.fakultet}`}
-                    className={`table-row ${d.edited ? 'edited' : ''}`}
-                  >
-                    <div className="cell-studij" title={d.studij}>
-                      {d.studij}
-                    </div>
-                    <div className="cell-grad">{d.grad}</div>
-                    <div style={{ fontSize: 12, color: 'var(--muted)' }}>{d.p2023 ?? '—'}</div>
-                    <div style={{ fontSize: 12, color: 'var(--muted)' }}>{d.p2024 ?? '—'}</div>
-
-                    <input
-                      className={`cell-input ${d.edited ? 'changed' : ''}`}
-                      type="number"
-                      step="0.1"
-                      value={val}
-                      placeholder="—"
-                      onChange={(e) => updateVal(idx, yearKey, e.target.value)}
-                      onFocus={(e) => e.target.select()}
-                    />
-
-                    <div className={`cell-trend ${trend}`}>{trendLabel}</div>
-
-                    <div className="cell-actions">
-                      <button
-                        className="action-btn action-reset"
-                        onClick={() => resetRow(idx)}
-                        title="Reset"
-                      >
-                        ↺
-                      </button>
-                    </div>
-                  </div>
-                )
-              })
+              <>
+                <div className="export-title">Izmjene za modul kalkulator</div>
+                <div className="export-sub">Ovo je popis izmjena, a ne cijeli popis studija. U <code>lib/kalkulatorData.js</code> promijeni samo navedene studije.</div>
+                <div className="code-box">{JSON.stringify(izvoz.popis, null, 2)}</div>
+              </>
             )}
           </div>
-        </div>
+        )}
 
-        <div className="export-section">
-          <div className="export-title">📋 Export za kalkulatorData.js</div>
-          <div className="export-sub">
-            Nakon ažuriranja klikni &quot;Sačuvaj sve&quot; pa &quot;Export JSON&quot;. Kopiraj generirani kod u <code>STUDIJI_2025</code> array u <code>kalkulatorData.js</code>.
-            <br />
-            Za PRAG_2023 objekt — kopiraj odgovarajući dio.
-          </div>
-          <div className="code-box">{exportText}</div>
+        <div className="table-wrap">
+          <div className="table-header"><div>Studij</div><div>Grad</div><div>Prag 2025.</div><div>Novi prag {godina}.</div><div>Službeni izvor (URL)</div><div /></div>
+          {redovi.length === 0 ? (
+            <div style={{ padding: 32, textAlign: 'center', color: 'var(--muted)', fontSize: 14 }}>Nema rezultata.</div>
+          ) : redovi.map((s) => {
+            const id = `${godina}|${kljucStudija(s)}`
+            const izmjena = izmjene[id]
+            return (
+              <div key={id} className={`table-row ${izmjena ? 'edited' : ''}`}>
+                <div className="cell-studij" title={s.studij}>{s.studij}<div className="cell-grad">{s.fakultet}</div></div>
+                <div className="cell-grad">{s.grad}</div>
+                <div style={{ fontSize: 13 }}>{String(s.prag).replace('.', ',')}</div>
+                <input className={`cell-input ${izmjena ? 'changed' : ''}`} inputMode="decimal" placeholder="—" aria-label={`Novi prag: ${s.studij}, ${s.fakultet}, ${s.grad}`} value={izmjena?.prag ?? ''} onChange={(e) => promijeni(id, 'prag', e.target.value)} />
+                <input className="cell-input cell-izvor" type="url" placeholder="https://" aria-label={`Izvor: ${s.studij}, ${s.fakultet}, ${s.grad}`} value={izmjena?.izvor ?? ''} onChange={(e) => promijeni(id, 'izvor', e.target.value)} />
+                <div className="cell-actions">{izmjena && <button className="action-btn action-reset" onClick={() => ukloni(id)} aria-label={`Poništi izmjenu: ${s.studij}, ${s.grad}`}>↺</button>}</div>
+              </div>
+            )
+          })}
         </div>
       </div>
 
-      {toast ? <div className={`toast ${toast.type}`}>{toast.message}</div> : null}
+      {toast ? <div className={`toast ${toast.type}`} role="status">{toast.message}</div> : null}
     </>
   )
 }

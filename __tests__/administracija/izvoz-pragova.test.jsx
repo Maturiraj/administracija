@@ -1,0 +1,34 @@
+// @vitest-environment happy-dom
+import React from 'react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import AdminPragoviClient, { pripremiIzvoz } from '@/app/admin-pragovi/AdminPragoviClient.js?lang.jsx';
+import { STUDIJI_2025 } from '@/lib/kalkulatorData';
+
+const pisi = vi.fn(() => Promise.resolve());
+beforeEach(() => { localStorage.clear(); pisi.mockClear(); vi.stubGlobal('navigator', { clipboard: { writeText: pisi } }); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+it('prikazuje sve studije iz zajedničkog popisa i izvozi samo izmijenjeni', () => {
+  const view = render(<AdminPragoviClient />);
+  expect(view.container.querySelectorAll('.table-row')).toHaveLength(STUDIJI_2025.length);
+  const s = STUDIJI_2025.find((x) => x.studij === 'Farmacija' && x.grad === 'Zagreb');
+  const oznaka = `${s.studij}, ${s.fakultet}, ${s.grad}`;
+  fireEvent.change(screen.getByLabelText(`Novi prag: ${oznaka}`), { target: { value: '680,5' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Izvezi izmjene (1)' }));
+  expect(screen.getByRole('alert')).toBeTruthy();
+  expect(pisi).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText(`Izvor: ${oznaka}`), { target: { value: 'https://www.azvo.hr/pragovi' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Izvezi izmjene (1)' }));
+  const tekst = pisi.mock.calls[0][0];
+  expect(tekst).not.toContain('STUDIJI_2025');
+  expect(JSON.parse(tekst)).toEqual([expect.objectContaining({ studij: 'Farmacija', godina: 2026, dosadasnjiPrag2025: s.prag, prag: 680.5, izvor: 'https://www.azvo.hr/pragovi' })]);
+});
+
+it('odbija nemoguće pragove i studije kojih nema na popisu', () => {
+  const s = STUDIJI_2025[0];
+  const id = `2026|${s.studij}|${s.fakultet}|${s.grad}`;
+  const izvor = 'https://www.azvo.hr/';
+  for (const prag of ['', '0', '1200', 'abc']) expect(pripremiIzvoz({ [id]: { prag, izvor } }).popis).toEqual([]);
+  expect(pripremiIzvoz({ '2026|Nema|X|Y': { prag: '500', izvor } }).greske).toHaveLength(1);
+});

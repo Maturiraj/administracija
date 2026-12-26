@@ -61,7 +61,7 @@ export default function ABDashboard() {
   useEffect(() => {
     (async () => {
       const { data: { session } } = await supabase.auth.getSession()
-      if (!session) { router.replace('/login'); return }
+      if (!session) { router.replace('/prijava?redirect=/admin/ab'); return }
       const { data: profile } = await supabase.from('profiles').select('role').eq('id', session.user.id).single()
       if (profile?.role !== 'admin') { setAuthorized(false); return }
       setAuthorized(true)

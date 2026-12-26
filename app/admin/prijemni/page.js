@@ -1,12 +1,8 @@
 'use client'
 import { useEffect, useState, useMemo } from 'react'
-import { createClient } from '@supabase/supabase-js'
 import { useRouter } from 'next/navigation'
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-)
+import { createClient } from '@/lib/supabase/client'
+import { popisStudija, zapisaniPrag } from './actions'
 
 const STATUS_CONFIG = {
   pending:    { label: 'Pending',    color: '#6a82a8', bg: 'rgba(106,130,168,.1)' },
@@ -19,6 +15,8 @@ const STATUS_CONFIG = {
 }
 
 export default function AdminPrijemniPage() {
+  // Prijava je u kolačićima, pa je vidi samo zajednički klijent aplikacije.
+  const [supabase] = useState(createClient)
   const router = useRouter()
   const [authorized, setAuthorized] = useState(null)
   const [runs, setRuns] = useState([])
@@ -40,7 +38,7 @@ export default function AdminPrijemniPage() {
   useEffect(() => {
     (async () => {
       const { data: { session } } = await supabase.auth.getSession()
-      if (!session) { router.replace('/login'); return }
+      if (!session) { router.replace('/prijava?redirect=/admin/prijemni'); return }
       const { data: profile } = await supabase
         .from('profiles')
         .select('role')
@@ -52,7 +50,7 @@ export default function AdminPrijemniPage() {
         setAuthorized(true)
       }
     })()
-  }, [router])
+  }, [router, supabase])
 
   // Load runs
   useEffect(() => {
@@ -66,13 +64,9 @@ export default function AdminPrijemniPage() {
       setRuns(data || [])
 
       // Load studiji za manual match dropdown
-      const { data: studijiData } = await supabase
-        .from('studiji_view')
-        .select('id, naziv, fak_short, fak_name')
-        .order('fak_short')
-      setStudiji(studijiData || [])
+      setStudiji(await popisStudija().catch((e) => { alert(e.message); return [] }))
     })()
-  }, [authorized])
+  }, [authorized, supabase])
 
   // Load staging rows za selected run
   useEffect(() => {
@@ -91,7 +85,7 @@ export default function AdminPrijemniPage() {
         setLoading(false)
       })
     return () => { cancelled = true }
-  }, [selectedRun])
+  }, [selectedRun, supabase])
 
   const filteredRows = useMemo(() => {
     if (filter === 'all') return stagingRows
@@ -131,6 +125,13 @@ export default function AdminPrijemniPage() {
   }
 
   const handleManualMatch = async (stagingId, studijId) => {
+    const row = stagingRows.find(r => r.id === stagingId)
+    let existing = null
+    if (studijId) {
+      // Bez usporedbe s postojećim pragom red se ne povezuje, da promjena ne prođe kao nova.
+      try { existing = await zapisaniPrag(studijId, row.godina) }
+      catch (e) { alert(e.message); return }
+    }
     await supabase
       .from('pragovi_staging')
       .update({
@@ -140,14 +141,6 @@ export default function AdminPrijemniPage() {
       .eq('id', stagingId)
 
     if (studijId) {
-      const row = stagingRows.find(r => r.id === stagingId)
-      const { data: existing } = await supabase
-        .from('pragovi')
-        .select('prag, prijavljenih, upisanih')
-        .eq('studij_id', studijId)
-        .eq('godina', row.godina)
-        .maybeSingle()
-
       let newStatus = 'new'
       let delta = null
       if (existing) {

@@ -35,6 +35,8 @@ const tabs = [
   ['learning', 'Aktivnost'],
   ['billing', 'Pretplate'],
   ['admissions', 'Upisi i kalendar'],
+  ['reports', 'Prijave zadataka'],
+  ['errors', 'Kvarovi'],
   ['health', 'Status aplikacije'],
   ['audit', 'Audit'],
 ]
@@ -57,6 +59,7 @@ function readFilters(params) {
     mode: ['exam', 'practice'].includes(mode) ? mode : '',
     session: value('session') === 'drugi' ? 'drugi' : 'prvi',
     event: calendarIds.has(event) ? event : '',
+    status: value('status') === 'zatvoreno' ? 'zatvoreno' : '',
   }
 }
 
@@ -142,22 +145,29 @@ async function OverviewMetrics({ supabase }) {
 
 const panelArrays = {
   users: ['rows'], content: ['reviews'], learning: ['attempts'], billing: ['attention'],
-  admissions: ['drafts', 'released', 'imports'], health: ['measurements', 'reports'], audit: ['rows'],
+  admissions: ['drafts', 'released', 'imports'], health: ['measurements'], audit: ['rows'],
+  reports: ['rows'], errors: ['rows'],
 }
-const paged = { users: 'rows', content: 'reviews', audit: 'rows' }
+const paged = { users: 'rows', content: 'reviews', audit: 'rows', reports: 'rows', errors: 'rows' }
+const withSubject = ['content', 'learning', 'reports']
 
 async function WorkspacePanel({ supabase, panel, filters, actorId }) {
-  const data = await readPanel(supabase, 'admin_workspace_read', {
+  const subject = withSubject.includes(panel) ? filters.subject : ''
+  const [name, args] = {
+    reports: ['admin_question_reports', { subject_filter: subject, closed: filters.status === 'zatvoreno', page_number: filters.page }],
+    errors: ['admin_error_groups', { period_days: Math.min(filters.days, 30), page_number: filters.page }],
+  }[panel] ?? ['admin_workspace_read', {
     panel,
     search_term: panel === 'users' ? filters.q : '',
     period_days: filters.days,
     page_number: filters.page,
-    subject_filter: ['content', 'learning'].includes(panel) ? filters.subject : '',
+    subject_filter: subject,
     mode_filter: panel === 'learning' ? filters.mode : '',
-  })
+  }]
+  const data = await readPanel(supabase, name, args)
   const valid = data && typeof data === 'object' && !Array.isArray(data) &&
     (panelArrays[panel] ?? []).every(key => Array.isArray(data[key]))
-  const subjects = ['content', 'learning'].includes(panel) ? inventory.subjects : []
+  const subjects = withSubject.includes(panel) ? inventory.subjects : []
   const pageKey = paged[panel]
   const hasNext = Boolean(valid && pageKey && data[pageKey].length > 25)
   const visibleData = valid && pageKey ? { ...data, [pageKey]: data[pageKey].slice(0, 25) } : data

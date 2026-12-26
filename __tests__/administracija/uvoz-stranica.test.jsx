@@ -3,7 +3,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import Stranica from '@/app/admin/prijemni/page.js?lang.jsx';
-import { zaPrimjenu } from '@/app/admin/prijemni/zaPrimjenu';
+import { usporediPrag, zaPrimjenu } from '@/app/admin/prijemni/zaPrimjenu';
 
 const m = vi.hoisted(() => ({ redci: [], rpc: vi.fn(), upis: vi.fn(), greska: null, router: { replace: vi.fn() } }));
 vi.mock('next/navigation', () => ({ useRouter: () => m.router }));
@@ -18,7 +18,7 @@ vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({
   },
 }) }));
 const red = (id, x) => ({ id, run_id: 'r1', studij_id: 's1', godina: 2025, prag: 600, diff_status: 'changed', fakultet_hint: 'F', studij_hint: id, ...x });
-beforeEach(() => { vi.clearAllMocks(); m.greska = null; m.rpc.mockResolvedValue({ data: { applied: 1, failed: 0 }, error: null }); vi.stubGlobal('confirm', () => true); vi.stubGlobal('alert', vi.fn()); });
+beforeEach(() => { vi.clearAllMocks(); m.greska = null; m.rpc.mockResolvedValue({ data: { applied: 0, failed: 1, errors: [{ error: 'Row has no threshold' }] }, error: null }); vi.stubGlobal('confirm', () => true); vi.stubGlobal('alert', vi.fn()); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 it('red bez praga nije za primjenu', () => {
@@ -35,6 +35,7 @@ it('„odaberi sve” i primjena preskaču red bez praga', async () => {
   fireEvent.click(screen.getByLabelText('Odaberi sve primjenjive (1)'));
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Primijeni odabrane/ })); });
   expect(m.rpc).toHaveBeenCalledExactlyOnceWith('apply_staging_batch', { p_ids: ['dobar'] });
+  expect(alert.mock.calls.at(-1)[0]).toContain('Row has no threshold');
 });
 
 it('ručno povezan red bez praga ne postaje promjena, a neuspio upis se vidi', async () => {
@@ -44,6 +45,14 @@ it('ručno povezan red bez praga ne postaje promjena, a neuspio upis se vidi', a
   fireEvent.click(await screen.findByText(/azvo/i));
   await screen.findByText(/Bez praga/);
   await act(async () => { fireEvent.change(container.querySelector('select'), { target: { value: 's1' } }); });
-  expect(m.upis).toHaveBeenCalledExactlyOnceWith({ studij_id: 's1', diff_status: 'pending', diff_delta: null });
+  expect(m.upis).toHaveBeenCalledExactlyOnceWith({ studij_id: 's1', diff_status: 'unchanged', diff_delta: null });
   expect(alert).toHaveBeenCalledWith('Red nije povezan: veza');
+});
+
+it('usporedba prati uvoz: broj prijavljenih je promjena, a praznina nije', () => {
+  const postojeci = { prag: 654, prijavljenih: 900, upisanih: null };
+  expect(usporediPrag(postojeci, { prag: 654, prijavljenih: 950, upisanih: null })).toEqual({ diff_status: 'changed', diff_delta: { prijavljenih: { old: 900, new: 950 } } });
+  expect(usporediPrag(postojeci, { prag: 654, prijavljenih: null }).diff_status).toBe('unchanged');
+  expect(usporediPrag(null, { prag: 0 }).diff_status).toBe('new');
+  expect(usporediPrag(null, { prag: null, upisanih: 3 }).diff_status).toBe('unchanged');
 });

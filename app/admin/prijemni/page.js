@@ -3,7 +3,7 @@ import { useEffect, useState, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { popisStudija, zapisaniPrag } from './actions'
-import { zaPrimjenu } from './zaPrimjenu'
+import { usporediPrag, zaPrimjenu } from './zaPrimjenu'
 
 const STATUS_CONFIG = {
   pending:    { label: 'Pending',    color: '#6a82a8', bg: 'rgba(106,130,168,.1)' },
@@ -124,7 +124,8 @@ export default function AdminPrijemniPage() {
       p_ids: ids,
     })
     if (error) { alert('Greška: ' + error.message); return }
-    alert(`Primijenjeno: ${data.applied}, neuspjelo: ${data.failed}`)
+    const razlozi = [...new Set((data.errors ?? []).map(e => e.error))]
+    alert(`Primijenjeno: ${data.applied}, neuspjelo: ${data.failed}${razlozi.length ? `\n${razlozi.join('\n')}` : ''}`)
     setSelectedRun(r => ({ ...r }))
   }
 
@@ -139,24 +140,7 @@ export default function AdminPrijemniPage() {
     }
     // Povezivanje i ishod usporedbe upisuju se zajedno, da red ne ostane na pola.
     let promjena = { studij_id: null, diff_status: 'unmatched', diff_delta: null }
-    if (studijId) {
-      let newStatus = 'new'
-      let delta = null
-      if (row.prag == null) {
-        newStatus = 'pending'
-      } else if (existing) {
-        const d = {}
-        if (existing.prag !== row.prag) d.prag = { old: existing.prag, new: row.prag }
-        if (Object.keys(d).length > 0) {
-          newStatus = 'changed'
-          delta = d
-        } else {
-          newStatus = 'unchanged'
-        }
-      }
-
-      promjena = { studij_id: studijId, diff_status: newStatus, diff_delta: delta }
-    }
+    if (studijId) promjena = { studij_id: studijId, ...usporediPrag(existing, row) }
     const { error } = await supabase.from('pragovi_staging').update(promjena).eq('id', stagingId)
     if (error) alert('Red nije povezan: ' + error.message)
 

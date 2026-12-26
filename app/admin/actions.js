@@ -6,7 +6,6 @@ import inventory from '@/content/learning/subject-inventory.json'
 import calendar from '@/content/termini/matura-2027.json'
 
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
-const roles = ['user', 'editor']
 const reviewStates = ['review', 'approved', 'withdrawn']
 const issueCodes = ['missing_key', 'ambiguous', 'missing_media', 'missing_source', 'rights_pending']
 const subjectIds = new Set(inventory.subjects.map(({ id }) => id))
@@ -40,7 +39,8 @@ function roleInput(form) {
   const id = field(form, 'id')
   const role = field(form, 'role')
   const expected = field(form, 'expected')
-  return uuid.test(id) && roles.includes(role) && roles.includes(expected) && role !== expected
+  // »Urednik« se ne dodjeljuje dok nema prava; postojeći se može vratiti na korisnika.
+  return uuid.test(id) && expected === 'editor' && role === 'user'
     ? { id, role, expected }
     : null
 }

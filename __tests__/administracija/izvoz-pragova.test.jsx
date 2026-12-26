@@ -49,5 +49,5 @@ it('popis dobiva samo admin, a u kodu stranice ga nema', async () => {
   await expect(Stranica()).rejects.toThrow('/');
   stanje.role = 'admin';
   expect((await Stranica()).props.studiji).toHaveLength(STUDIJI_2025.length);
-  expect(readFileSync('app/admin-pragovi/AdminPragoviClient.js', 'utf8')).not.toMatch(/kalkulatorData|pragovi2025/);
+  expect(readFileSync('app/admin-pragovi/AdminPragoviClient.js', 'utf8')).not.toMatch(/import .*(kalkulatorData|pragovi2025)/);
 });

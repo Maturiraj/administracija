@@ -45,12 +45,12 @@ export default function ABDashboard() {
   const [greska, setGreska] = useState(null)
   const [experiments, setExperiments] = useState([])
   const [selectedExp, setSelectedExp] = useState(null)
-  const [conversions, setConversions] = useState([])
+  const [conversions, setConversions] = useState(null)
   const [loading, setLoading] = useState(false)
   const [previousExperiment, setPreviousExperiment] = useState(selectedExp)
   if (previousExperiment !== selectedExp) {
     setPreviousExperiment(selectedExp)
-    setConversions([])
+    setConversions(null)
     setLoading(!!selectedExp)
   }
 
@@ -72,7 +72,7 @@ export default function ABDashboard() {
 
     konverzije(selectedExp.id).catch(() => ({ greska: 'Konverzije nisu učitane.' })).then((r) => {
       if (cancelled) return
-      setConversions(r.podaci ?? [])
+      setConversions(r.podaci ?? null)
       setGreska(r.greska ?? null)
       setLoading(false)
     })
@@ -227,19 +227,15 @@ export default function ABDashboard() {
                   </div>
                   {loading ? (
                     <div style={{color:'var(--muted)',fontSize:12}}>Učitavam...</div>
-                  ) : conversions.length === 0 ? (
+                  ) : !conversions ? (
+                    <div style={{color:'var(--muted)',fontSize:12}}>Konverzije nisu dostupne.</div>
+                  ) : zbroj(conversions.poVarijanti) === 0 ? (
                     <div style={{color:'var(--muted)',fontSize:12}}>Nema konverzija za ovaj eksperiment.</div>
                   ) : (
                     <>
                       {(() => {
-                        const byVariant = {}
-                        const byEvent = {}
-                        conversions.forEach(c => {
-                          const v = c.meta?.variant || '?'
-                          const ev = c.meta?.conversion_event || '?'
-                          byVariant[v] = (byVariant[v] || 0) + 1
-                          byEvent[ev] = (byEvent[ev] || 0) + 1
-                        })
+                        const byVariant = conversions.poVarijanti
+                        const byEvent = conversions.dogadaji
 
                         // Statistical significance (only for 2-variant experiments)
                         const variants = selectedExp.variants
@@ -285,7 +281,7 @@ export default function ABDashboard() {
                             </div>
 
                             <div>
-                              <div style={{fontSize:11,color:'var(--muted)',marginBottom:8,fontWeight:600}}>Top konverzije:</div>
+                              <div style={{fontSize:11,color:'var(--muted)',marginBottom:8,fontWeight:600}}>Najčešće među zadnjih 500:</div>
                               {Object.entries(byEvent).sort(([,a],[,b]) => b-a).slice(0,5).map(([ev, count]) => (
                                 <div key={ev} style={{display:'flex',justifyContent:'space-between',padding:'5px 0',borderBottom:'1px solid rgba(255,255,255,.04)',fontSize:12}}>
                                   <span style={{color:'var(--muted)'}}>{ev}</span>

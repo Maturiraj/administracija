@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
+import { createAdminClient } from '@/lib/supabase/admin'
 import fs from 'fs/promises'
 import path from 'path'
 
@@ -118,16 +119,21 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Invalid experimentId' }, { status: 400 })
     }
 
-    // Winner must be a single lowercase letter variant ('a' or 'b' etc.)
-    if (typeof winner !== 'string' || !/^[a-z]$/.test(winner)) {
-      return NextResponse.json(
-        { error: 'Invalid winner — must be a single lowercase letter, e.g. "a" or "b"' },
-        { status: 400 },
-      )
+    // Korisnička veza smije samo čitati eksperimente, pa bi izmjena bez greške promijenila 0 redaka.
+    const db = createAdminClient()
+    const { data: experiment, error: readError } = await db
+      .from('ab_experiments')
+      .select('variants')
+      .eq('id', experimentId)
+      .maybeSingle()
+    if (readError) return NextResponse.json({ error: 'Eksperiment nije učitan.' }, { status: 503 })
+    if (!experiment) return NextResponse.json({ error: 'Eksperiment ne postoji.' }, { status: 404 })
+    if (typeof winner !== 'string' || !experiment.variants.includes(winner)) {
+      return NextResponse.json({ error: `Pobjednik mora biti jedna od varijanti: ${experiment.variants.join(', ')}.` }, { status: 400 })
     }
 
     // ── Update Supabase ─────────────────────────────────────────────
-    const { error: dbError } = await supabase
+    const { error: dbError } = await db
       .from('ab_experiments')
       .update({
         status: 'concluded',
@@ -135,6 +141,8 @@ export async function POST(req: NextRequest) {
         concluded_at: new Date().toISOString(),
       })
       .eq('id', experimentId)
+      .select('id')
+      .single()
 
     if (dbError) {
       return NextResponse.json(

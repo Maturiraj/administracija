@@ -1,12 +1,9 @@
 'use client'
 import { useEffect, useState, useMemo } from 'react'
-import { createClient } from '@supabase/supabase-js'
 import { useRouter } from 'next/navigation'
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-)
+import { createClient } from '@/lib/supabase/client'
+import { popisStudija, zapisaniPrag } from './actions'
+import { usporediPrag, zaPrimjenu } from './zaPrimjenu'
 
 const STATUS_CONFIG = {
   pending:    { label: 'Pending',    color: '#6a82a8', bg: 'rgba(106,130,168,.1)' },
@@ -19,6 +16,8 @@ const STATUS_CONFIG = {
 }
 
 export default function AdminPrijemniPage() {
+  // Prijava je u kolačićima, pa je vidi samo zajednički klijent aplikacije.
+  const [supabase] = useState(createClient)
   const router = useRouter()
   const [authorized, setAuthorized] = useState(null)
   const [runs, setRuns] = useState([])
@@ -40,7 +39,7 @@ export default function AdminPrijemniPage() {
   useEffect(() => {
     (async () => {
       const { data: { session } } = await supabase.auth.getSession()
-      if (!session) { router.replace('/login'); return }
+      if (!session) { router.replace('/prijava?redirect=/admin/prijemni'); return }
       const { data: profile } = await supabase
         .from('profiles')
         .select('role')
@@ -52,7 +51,7 @@ export default function AdminPrijemniPage() {
         setAuthorized(true)
       }
     })()
-  }, [router])
+  }, [router, supabase])
 
   // Load runs
   useEffect(() => {
@@ -66,13 +65,11 @@ export default function AdminPrijemniPage() {
       setRuns(data || [])
 
       // Load studiji za manual match dropdown
-      const { data: studijiData } = await supabase
-        .from('studiji_view')
-        .select('id, naziv, fak_short, fak_name')
-        .order('fak_short')
-      setStudiji(studijiData || [])
+      const popis = await popisStudija().catch(() => ({ greska: 'Popis studija nije učitan.' }))
+      if (popis.greska) alert(popis.greska)
+      setStudiji(popis.podaci ?? [])
     })()
-  }, [authorized])
+  }, [authorized, supabase])
 
   // Load staging rows za selected run
   useEffect(() => {
@@ -91,7 +88,7 @@ export default function AdminPrijemniPage() {
         setLoading(false)
       })
     return () => { cancelled = true }
-  }, [selectedRun])
+  }, [selectedRun, supabase])
 
   const filteredRows = useMemo(() => {
     if (filter === 'all') return stagingRows
@@ -99,7 +96,7 @@ export default function AdminPrijemniPage() {
   }, [stagingRows, filter])
 
   const actionableRows = useMemo(() =>
-    filteredRows.filter(r => (r.diff_status === 'new' || r.diff_status === 'changed') && r.studij_id),
+    filteredRows.filter(zaPrimjenu),
     [filteredRows]
   )
 
@@ -120,52 +117,32 @@ export default function AdminPrijemniPage() {
   }
 
   const handleApplyBatch = async () => {
-    if (selectedIds.size === 0) return
-    if (!confirm(`Primijeniti ${selectedIds.size} promjena u production?`)) return
+    const ids = stagingRows.filter(r => selectedIds.has(r.id) && zaPrimjenu(r)).map(r => r.id)
+    if (ids.length === 0) return
+    if (!confirm(`Primijeniti ${ids.length} promjena u production?`)) return
     const { data, error } = await supabase.rpc('apply_staging_batch', {
-      p_ids: Array.from(selectedIds),
+      p_ids: ids,
     })
     if (error) { alert('Greška: ' + error.message); return }
-    alert(`Primijenjeno: ${data.applied}, neuspjelo: ${data.failed}`)
+    const razlozi = [...new Set((data.errors ?? []).map(e => e.error))]
+    alert(`Primijenjeno: ${data.applied}, neuspjelo: ${data.failed}${razlozi.length ? `\n${razlozi.join('\n')}` : ''}`)
     setSelectedRun(r => ({ ...r }))
   }
 
   const handleManualMatch = async (stagingId, studijId) => {
-    await supabase
-      .from('pragovi_staging')
-      .update({
-        studij_id: studijId,
-        diff_status: studijId ? 'pending' : 'unmatched',
-      })
-      .eq('id', stagingId)
-
+    const row = stagingRows.find(r => r.id === stagingId)
+    let existing = null
     if (studijId) {
-      const row = stagingRows.find(r => r.id === stagingId)
-      const { data: existing } = await supabase
-        .from('pragovi')
-        .select('prag, prijavljenih, upisanih')
-        .eq('studij_id', studijId)
-        .eq('godina', row.godina)
-        .maybeSingle()
-
-      let newStatus = 'new'
-      let delta = null
-      if (existing) {
-        const d = {}
-        if (existing.prag !== row.prag) d.prag = { old: existing.prag, new: row.prag }
-        if (Object.keys(d).length > 0) {
-          newStatus = 'changed'
-          delta = d
-        } else {
-          newStatus = 'unchanged'
-        }
-      }
-
-      await supabase
-        .from('pragovi_staging')
-        .update({ diff_status: newStatus, diff_delta: delta })
-        .eq('id', stagingId)
+      // Bez usporedbe s postojećim pragom red se ne povezuje, da promjena ne prođe kao nova.
+      const zapis = await zapisaniPrag(studijId, row.godina).catch(() => ({ greska: 'Prag nije učitan.' }))
+      if (zapis.greska) { alert(zapis.greska); return }
+      existing = zapis.podaci
     }
+    // Povezivanje i ishod usporedbe upisuju se zajedno, da red ne ostane na pola.
+    let promjena = { studij_id: null, diff_status: 'unmatched', diff_delta: null }
+    if (studijId) promjena = { studij_id: studijId, ...usporediPrag(existing, row) }
+    const { error } = await supabase.from('pragovi_staging').update(promjena).eq('id', stagingId)
+    if (error) alert('Red nije povezan: ' + error.message)
 
     setSelectedRun(r => ({ ...r }))
   }
@@ -338,7 +315,7 @@ export default function AdminPrijemniPage() {
 function StagingRow({ row, studiji, selected, onToggle, onMatch, onReject }) {
   const [expanded, setExpanded] = useState(false)
   const cfg = STATUS_CONFIG[row.diff_status] || STATUS_CONFIG.pending
-  const canApply = (row.diff_status === 'new' || row.diff_status === 'changed') && row.studij_id
+  const canApply = zaPrimjenu(row)
 
   return (
     <div className="ad-row" style={{borderColor: selected ? 'var(--blue)' : 'var(--bdr)'}}>
@@ -402,7 +379,8 @@ function StagingRow({ row, studiji, selected, onToggle, onMatch, onReject }) {
           <button onClick={() => setExpanded(!expanded)} className="ad-btn ad-btn-ghost" style={{fontSize:11}}>
             {expanded ? '\u25b2' : '\u25bc'} Raw
           </button>
-          {(row.diff_status === 'new' || row.diff_status === 'changed') && row.studij_id && (
+          {row.prag == null && <span style={{fontSize:12,color:'var(--muted)'}}>Bez praga, ne primjenjuje se</span>}
+          {canApply && (
             <button onClick={() => onReject('Ru\u010dno odbi\u0107eno')} className="ad-btn ad-btn-s" style={{fontSize:11}}>Odbij</button>
           )}
         </div>

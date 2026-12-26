@@ -22,12 +22,17 @@ const row = (rowId, role) => ({ id: rowId, email: `${role}@example.com`, created
 
 describe('uloga »Urednik«', () => {
   it('ne dodjeljuje se', async () => {
-    expect((await change('user', 'editor')).error).toBeTruthy()
+    for (const [expected, role] of [['user', 'editor'], ['user', 'admin'], ['editor', 'admin']]) {
+      expect((await change(expected, role)).error).toBeTruthy()
+    }
     expect(mocks.rpc).not.toHaveBeenCalled()
   })
 
   it('postojeći urednik može se vratiti na korisnika', async () => {
     expect(await change('editor', 'user')).toEqual({ success: true })
+    expect(mocks.rpc).toHaveBeenCalledWith('admin_workspace_change', {
+      action_name: 'role.set', input: { id, role: 'user', expected: 'editor', reason: 'test' },
+    })
   })
 
   it('u popisu računa nije među ponuđenim ulogama', () => {
